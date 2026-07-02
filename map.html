@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مسیریاب ماهواره‌ای | Satellite Route Finder</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:Tahoma;background:#1a1a2e;height:100vh;display:flex;flex-direction:column}
+        
+        .header{background:#0f172a;padding:15px 20px;display:flex;align-items:center;gap:15px;flex-wrap:wrap;border-bottom:2px solid #38bdf8}
+        .header h1{color:#38bdf8;font-size:1.5rem}
+        .header .badge{background:rgba(56,189,248,0.2);color:#38bdf8;padding:4px 12px;border-radius:15px;font-size:0.75rem}
+        
+        .controls{background:#1e293b;padding:15px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+        .controls input{flex:1;min-width:150px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);padding:12px 15px;border-radius:10px;color:white;font-family:Tahoma;font-size:0.9rem}
+        .controls input:focus{outline:none;border-color:#38bdf8}
+        .controls .btn{background:#38bdf8;color:#000;border:none;padding:12px 24px;border-radius:10px;cursor:pointer;font-family:Tahoma;font-weight:bold;transition:0.3s;white-space:nowrap}
+        .controls .btn:hover{background:#7dd3fc}
+        .controls .btn.red{background:#f87171;color:#000}
+        .controls .btn.red:hover{background:#fca5a5}
+        .controls .btn.green{background:#4ade80;color:#000}
+        .controls .btn.green:hover{background:#86efac}
+        
+        #map{flex:1;z-index:1}
+        
+        .info-panel{position:fixed;bottom:20px;left:20px;right:20px;z-index:1000;pointer-events:none}
+        .info-card{max-width:400px;margin:0 auto;background:rgba(15,23,42,0.95);border:1px solid rgba(56,189,248,0.3);border-radius:16px;padding:18px;color:white;display:none;pointer-events:auto;backdrop-filter:blur(10px)}
+        .info-card.show{display:block;animation:slideUp 0.3s ease}
+        @keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+        .info-card .route-info{display:flex;justify-content:space-around;text-align:center;margin-top:10px}
+        .info-card .route-info div{flex:1}
+        .info-card .route-info .val{font-size:1.5rem;font-weight:bold;color:#38bdf8}
+        .info-card .route-info .lbl{font-size:0.7rem;color:#94a3b8}
+        
+        .suggestions{position:absolute;top:100%;left:0;right:0;background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:0 0 10px 10px;max-height:200px;overflow-y:auto;z-index:2000;display:none}
+        .suggestions.show{display:block}
+        .suggestions .item{padding:12px 15px;cursor:pointer;color:white;border-bottom:1px solid rgba(255,255,255,0.05);font-size:0.85rem}
+        .suggestions .item:hover{background:rgba(56,189,248,0.2)}
+        .input-wrapper{position:relative;flex:1;min-width:150px}
+        
+        .toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#f87171;color:white;padding:10px 22px;border-radius:30px;font-weight:bold;z-index:9999;display:none}
+        .toast.show{display:block;animation:toastIn 0.4s ease}
+        @keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(-20px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+        
+        .leaflet-routing-container{display:none!important}
+        
+        .layer-switch{display:flex;gap:5px;margin-left:10px}
+        .layer-btn{background:rgba(255,255,255,0.1);color:white;border:1px solid rgba(255,255,255,0.2);padding:6px 12px;border-radius:15px;cursor:pointer;font-family:Tahoma;font-size:0.75rem;transition:0.3s}
+        .layer-btn.active{background:#38bdf8;color:#000;border-color:#38bdf8}
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🛰️ مسیریاب ماهواره‌ای</h1>
+    <span class="badge">Google Satellite + OSRM</span>
+    <div class="layer-switch">
+        <button class="layer-btn active" onclick="switchLayer('satellite')">🛰️ ماهواره</button>
+        <button class="layer-btn" onclick="switchLayer('map')">🗺️ نقشه</button>
+        <button class="layer-btn" onclick="switchLayer('hybrid')">🔀 ترکیبی</button>
+    </div>
+</div>
+
+<div class="controls">
+    <div class="input-wrapper">
+        <input type="text" id="originInput" placeholder="📍 مبدا..." oninput="searchPlace('origin')">
+        <div class="suggestions" id="originSuggestions"></div>
+    </div>
+    <span style="color:#94a3b8">→</span>
+    <div class="input-wrapper">
+        <input type="text" id="destInput" placeholder="🎯 مقصد..." oninput="searchPlace('dest')">
+        <div class="suggestions" id="destSuggestions"></div>
+    </div>
+    <button class="btn" onclick="findRoute()">🔍 مسیریابی</button>
+    <button class="btn red" onclick="clearRoute()">🗑️</button>
+</div>
+
+<div id="map"></div>
+
+<div class="info-panel">
+    <div class="info-card" id="infoCard">
+        <strong style="color:#38bdf8">📊 اطلاعات مسیر</strong>
+        <div class="route-info">
+            <div><div class="val" id="distance">-</div><div class="lbl">کیلومتر</div></div>
+            <div><div class="val" id="duration">-</div><div class="lbl">دقیقه</div></div>
+        </div>
+        <p style="font-size:0.75rem;color:#94a3b8;margin-top:8px;text-align:center" id="routeDesc"></p>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+var currentLayer = 'satellite';
+
+// لایه‌های مختلف
+var layers = {
+    satellite: L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+        attribution: '© Google Satellite', maxZoom: 20
+    }),
+    map: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap', maxZoom: 19
+    }),
+    hybrid: L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+        attribution: '© Google Hybrid', maxZoom: 20
+    })
+};
+
+var map = L.map('map', {
+    center: [35.6892, 51.3890],
+    zoom: 13,
+    layers: [layers.satellite]
+});
+
+var originMarker = null;
+var destMarker = null;
+var routeLine = null;
+var selectedOrigin = null;
+var selectedDest = null;
+
+// آیکون‌های درخشان برای ماهواره
+var greenIcon = L.icon({
+    iconUrl: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="36" height="46"><circle cx="18" cy="14" r="12" fill="%234ade80" stroke="%23ffffff" stroke-width="3"/><path d="M18 44 L4 26 L32 26 Z" fill="%234ade80" stroke="%23ffffff" stroke-width="2"/><circle cx="18" cy="14" r="5" fill="white" opacity="0.5"/></svg>',
+    iconSize: [36, 46], iconAnchor: [18, 44], popupAnchor: [0, -44]
+});
+var redIcon = L.icon({
+    iconUrl: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="36" height="46"><circle cx="18" cy="14" r="12" fill="%23f87171" stroke="%23ffffff" stroke-width="3"/><path d="M18 44 L4 26 L32 26 Z" fill="%23f87171" stroke="%23ffffff" stroke-width="2"/><circle cx="18" cy="14" r="5" fill="white" opacity="0.5"/></svg>',
+    iconSize: [36, 46], iconAnchor: [18, 44], popupAnchor: [0, -44]
+});
+
+function switchLayer(type){
+    currentLayer = type;
+    map.removeLayer(layers.satellite);
+    map.removeLayer(layers.map);
+    map.removeLayer(layers.hybrid);
+    map.addLayer(layers[type]);
+    
+    document.querySelectorAll('.layer-btn').forEach(function(b){b.classList.remove('active')});
+    document.querySelector('[onclick="switchLayer(\''+type+'\')"]').classList.add('active');
+}
+
+function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},3000)}
+
+async function searchPlace(type){
+    var input = document.getElementById(type === 'origin' ? 'originInput' : 'destInput');
+    var suggestions = document.getElementById(type === 'origin' ? 'originSuggestions' : 'destSuggestions');
+    var query = input.value.trim();
+    
+    if(query.length < 2){suggestions.classList.remove('show');return}
+    
+    try{
+        var res = await fetch('https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&limit=5&accept-language=fa');
+        var data = await res.json();
+        
+        if(data.length === 0){suggestions.classList.remove('show');return}
+        
+        suggestions.innerHTML = data.map(function(item, i){
+            return '<div class="item" onclick="selectPlace(\''+type+'\','+i+')">📍 '+item.display_name+'</div>';
+        }).join('');
+        suggestions.classList.add('show');
+        suggestions._data = data;
+    }catch(e){}
+}
+
+function selectPlace(type, index){
+    var suggestions = document.getElementById(type === 'origin' ? 'originSuggestions' : 'destSuggestions');
+    var data = suggestions._data[index];
+    var input = document.getElementById(type === 'origin' ? 'originInput' : 'destInput');
+    
+    input.value = data.display_name;
+    suggestions.classList.remove('show');
+    
+    if(type === 'origin') selectedOrigin = {lat: parseFloat(data.lat), lon: parseFloat(data.lon), name: data.display_name};
+    else selectedDest = {lat: parseFloat(data.lat), lon: parseFloat(data.lon), name: data.display_name};
+    
+    updateMarkers();
+}
+
+function updateMarkers(){
+    if(originMarker) map.removeLayer(originMarker);
+    if(destMarker) map.removeLayer(destMarker);
+    
+    if(selectedOrigin){
+        originMarker = L.marker([selectedOrigin.lat, selectedOrigin.lon], {icon: greenIcon})
+            .addTo(map).bindPopup('📍 مبدا');
+    }
+    if(selectedDest){
+        destMarker = L.marker([selectedDest.lat, selectedDest.lon], {icon: redIcon})
+            .addTo(map).bindPopup('🎯 مقصد');
+    }
+    
+    if(selectedOrigin && selectedDest){
+        var bounds = L.latLngBounds(
+            [selectedOrigin.lat, selectedOrigin.lon],
+            [selectedDest.lat, selectedDest.lon]
+        );
+        map.fitBounds(bounds, {padding: [50, 50]});
+    }
+}
+
+async function findRoute(){
+    if(!selectedOrigin || !selectedDest){showToast('❌ لطفاً مبدا و مقصد را انتخاب کنید');return}
+    
+    if(routeLine) map.removeLayer(routeLine);
+    
+    try{
+        var url = 'https://router.project-osrm.org/route/v1/driving/'+
+            selectedOrigin.lon+','+selectedOrigin.lat+';'+
+            selectedDest.lon+','+selectedDest.lat+
+            '?overview=full&geometries=geojson';
+        
+        var res = await fetch(url);
+        var data = await res.json();
+        
+        if(data.code !== 'Ok'){showToast('❌ مسیری پیدا نشد');return}
+        
+        var route = data.routes[0];
+        var coordinates = route.geometry.coordinates.map(function(c){return [c[1], c[0]]});
+        
+        routeLine = L.polyline(coordinates, {
+            color: '#38bdf8', weight: 6, opacity: 0.9,
+            dashArray: '15, 10', lineCap: 'round'
+        }).addTo(map);
+        
+        var distance = (route.distance / 1000).toFixed(1);
+        var duration = Math.round(route.duration / 60);
+        
+        document.getElementById('distance').textContent = distance;
+        document.getElementById('duration').textContent = duration;
+        document.getElementById('routeDesc').textContent = 'از '+selectedOrigin.name.split(',')[0]+' به '+selectedDest.name.split(',')[0];
+        document.getElementById('infoCard').classList.add('show');
+        
+    }catch(e){showToast('❌ خطا در مسیریابی')}
+}
+
+function clearRoute(){
+    if(routeLine) map.removeLayer(routeLine);
+    if(originMarker) map.removeLayer(originMarker);
+    if(destMarker) map.removeLayer(destMarker);
+    selectedOrigin = null; selectedDest = null;
+    document.getElementById('originInput').value = '';
+    document.getElementById('destInput').value = '';
+    document.getElementById('infoCard').classList.remove('show');
+    map.setView([35.6892, 51.3890], 13);
+}
+
+map.on('click', function(e){
+    if(!selectedOrigin){
+        selectedOrigin = {lat: e.latlng.lat, lon: e.latlng.lng, name: 'موقعیت انتخابی'};
+        document.getElementById('originInput').value = '📍 موقعیت روی نقشه';
+    }else if(!selectedDest){
+        selectedDest = {lat: e.latlng.lat, lon: e.latlng.lng, name: 'موقعیت انتخابی'};
+        document.getElementById('destInput').value = '📍 موقعیت روی نقشه';
+    }
+    updateMarkers();
+});
+
+document.addEventListener('click', function(e){
+    if(!e.target.closest('.input-wrapper')){
+        document.querySelectorAll('.suggestions').forEach(function(s){s.classList.remove('show')});
+    }
+});
+</script>
+</body>
+</html>
