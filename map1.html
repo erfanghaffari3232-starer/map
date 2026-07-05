@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>مسیریاب حرفه‌ای ماهواره‌ای</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #1a1a2e; }
+        
+        #map { 
+            height: 100vh; 
+            width: 100%; 
+            position: relative;
+        }
+        
+        /* پنل بالایی */
+        .top-panel {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 15px;
+            color: white;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s ease;
+        }
+        
+        .top-panel.collapsed {
+            transform: translateY(-120%);
+            opacity: 0;
+        }
+        
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .panel-header h2 {
+            font-size: 18px;
+            font-weight: 300;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .panel-header h2 i {
+            color: #4fc3f7;
+        }
+        
+        .toggle-panel {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            padding: 8px 14px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: 0.2s;
+        }
+        
+        .toggle-panel:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .input-group input {
+            flex: 1;
+            padding: 12px 16px;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.08);
+            color: white;
+            font-size: 14px;
+            min-width: 120px;
+            outline: none;
+            transition: 0.2s;
+        }
+        
+        .input-group input::placeholder {
+            color: rgba(255,255,255,0.5);
+        }
+        
+        .input-group input:focus {
+            border-color: #4fc3f7;
+            background: rgba(255,255,255,0.15);
+        }
+        
+        .action-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .action-buttons button {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 30px;
+            background: rgba(79, 195, 247, 0.2);
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.2s;
+            flex: 1;
+            min-width: 80px;
+            justify-content: center;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .action-buttons button:hover {
+            background: rgba(79, 195, 247, 0.4);
+            transform: scale(1.02);
+        }
+        
+        .action-buttons button.primary {
+            background: #4fc3f7;
+            color: #1a1a2e;
+            font-weight: bold;
+        }
+        
+        .action-buttons button.primary:hover {
+            background: #81d4fa;
+        }
+        
+        /* دکمه شناور مخفی/نمایش پنل */
+        .float-toggle {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1001;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.15);
+            color: white;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            font-size: 22px;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            transition: 0.2s;
+        }
+        
+        .float-toggle:hover {
+            background: rgba(79, 195, 247, 0.3);
+            transform: scale(1.05);
+        }
+        
+        .float-toggle.show {
+            display: flex;
+        }
+        
+        /* پنل اطلاعات مسیر */
+        .info-panel {
+            position: absolute;
+            bottom: 30px;
+            left: 15px;
+            right: 15px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 18px;
+            color: white;
+            display: none;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            transition: all 0.3s ease;
+        }
+        
+        .info-panel.show {
+            display: block;
+        }
+        
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        
+        .info-item {
+            text-align: center;
+            padding: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+        }
+        
+        .info-item .value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #4fc3f7;
+        }
+        
+        .info-item .label {
+            font-size: 11px;
+            opacity: 0.7;
+            margin-top: 4px;
+        }
+        
+        .share-route {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+            justify-content: center;
+        }
+        
+        .share-route button {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .share-route button:hover {
+            background: rgba(255,255,255,0.15);
+        }
+        
+        /* نشانگرهای مسیر */
+        .custom-marker {
+            background: #4fc3f7;
+            border: 3px solid white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            box-shadow: 0 0 20px rgba(79, 195, 247, 0.6);
+        }
+        
+        .custom-marker.end {
+            background: #ff6b6b;
+            box-shadow: 0 0 20px rgba(255, 107, 107, 0.6);
+        }
+        
+        /* ریسپانسیو */
+        @media (max-width: 600px) {
+            .top-panel { padding: 12px; }
+            .panel-header h2 { font-size: 15px; }
+            .input-group input { padding: 10px 14px; font-size: 13px; }
+            .action-buttons button { 
+                padding: 8px 12px; 
+                font-size: 12px; 
+                min-width: 60px;
+            }
+            .info-grid { grid-template-columns: 1fr 1fr; }
+            .float-toggle { width: 44px; height: 44px; font-size: 18px; }
+        }
+        
+        /* لوگو لودینگ */
+        .loading {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 2000;
+            color: white;
+            font-size: 16px;
+            background: rgba(0,0,0,0.7);
+            padding: 20px 30px;
+            border-radius: 20px;
+            backdrop-filter: blur(5px);
+        }
+        
+        .loading.show {
+            display: block;
+        }
+        
+        .fa-spinner {
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- پنل بالایی -->
+    <div class="top-panel" id="topPanel">
+        <div class="panel-header">
+            <h2><i class="fas fa-satellite"></i> مسیریاب حرفه‌ای</h2>
+            <button class="toggle-panel" onclick="togglePanel()">
+                <i class="fas fa-chevron-up"></i>
+            </button>
+        </div>
+        
+        <div class="input-group">
+            <input type="text" id="startInput" placeholder="📍 مبدا (آدرس یا کلیک روی نقشه)" />
+            <input type="text" id="endInput" placeholder="🏁 مقصد (آدرس یا کلیک روی نقشه)" />
+        </div>
+        
+        <div class="action-buttons">
+            <button onclick="getRoute()" class="primary">
+                <i class="fas fa-route"></i> مسیریابی
+            </button>
+            <button onclick="clearRoute()">
+                <i class="fas fa-trash-alt"></i> پاک کردن
+            </button>
+            <button onclick="useCurrentLocation()">
+                <i class="fas fa-location-arrow"></i> موقعیت من
+            </button>
+        </div>
+    </div>
+    
+    <!-- دکمه شناور برای نمایش پنل -->
+    <button class="float-toggle" id="floatToggle" onclick="togglePanel()">
+        <i class="fas fa-chevron-down"></i>
+    </button>
+    
+    <!-- نقشه -->
+    <div id="map"></div>
+    
+    <!-- پنل اطلاعات -->
+    <div class="info-panel" id="infoPanel">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 14px; opacity: 0.8;"><i class="fas fa-info-circle"></i> اطلاعات مسیر</span>
+            <button onclick="document.getElementById('infoPanel').classList.remove('show')" style="background:none;border:none;color:white;font-size:20px;cursor:pointer;">&times;</button>
+        </div>
+        <div class="info-grid">
+            <div class="info-item">
+                <div class="value" id="distValue">-</div>
+                <div class="label">کیلومتر</div>
+            </div>
+            <div class="info-item">
+                <div class="value" id="timeValue">-</div>
+                <div class="label">دقیقه</div>
+            </div>
+            <div class="info-item">
+                <div class="value" id="stepsValue">-</div>
+                <div class="label">گام‌ها</div>
+            </div>
+        </div>
+        <div class="share-route">
+            <button onclick="shareRoute()"><i class="fas fa-share-alt"></i> اشتراک‌گذاری</button>
+            <button onclick="speakRoute()"><i class="fas fa-volume-up"></i> راهنمای صوتی</button>
+            <button onclick="saveRoute()"><i class="fas fa-bookmark"></i> ذخیره</button>
+        </div>
+    </div>
+    
+    <!-- لودینگ -->
+    <div class="loading" id="loading">
+        <i class="fas fa-spinner"></i> در حال محاسبه مسیر...
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // ============ تنظیمات اولیه ============
+        const map = L.map('map', {
+            zoomControl: false,
+            attributionControl: true
+        }).setView([35.6892, 51.3890], 13);
+        
+        // لایه‌های نقشه
+        const satellite = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+            attribution: '© Google Satellite'
+        });
+        
+        const street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap'
+        });
+        
+        const hybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+            attribution: '© Google Hybrid'
+        });
+        
+        satellite.addTo(map);
+        let currentLayer = 'satellite';
+        
+        // کنترلر لایه‌ها (ساده)
+        const layerControl = L.control({ position: 'bottomright' });
+        layerControl.onAdd = function() {
+            const div = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+            div.style.background = 'rgba(0,0,0,0.8)';
+            div.style.padding = '8px';
+            div.style.borderRadius = '10px';
+            div.style.backdropFilter = 'blur(5px)';
+            div.style.border = '1px solid rgba(255,255,255,0.1)';
+            div.innerHTML = `
+                <button onclick="changeLayer('satellite')" style="display:block;width:100%;padding:6px 12px;margin:4px 0;background:${currentLayer === 'satellite' ? '#4fc3f7' : 'transparent'};border:none;color:white;border-radius:6px;cursor:pointer;font-size:13px;">🛰️ ماهواره</button>
+                <button onclick="changeLayer('street')" style="display:block;width:100%;padding:6px 12px;margin:4px 0;background:${currentLayer === 'street' ? '#4fc3f7' : 'transparent'};border:none;color:white;border-radius:6px;cursor:pointer;font-size:13px;">🗺️ نقشه</button>
+                <button onclick="changeLayer('hybrid')" style="display:block;width:100%;padding:6px 12px;margin:4px 0;background:${currentLayer === 'hybrid' ? '#4fc3f7' : 'transparent'};border:none;color:white;border-radius:6px;cursor:pointer;font-size:13px;">🔀 ترکیبی</button>
+            `;
+            return div;
+        };
+        layerControl.addTo(map);
+        
+        function changeLayer(type) {
+            map.removeLayer(satellite);
+            map.removeLayer(street);
+            map.removeLayer(hybrid);
+            if (type === 'satellite') satellite.addTo(map);
+            else if (type === 'street') street.addTo(map);
+            else if (type === 'hybrid') hybrid.addTo(map);
+            currentLayer = type;
+            // بروزرسانی دکمه‌ها (ساده)
+            layerControl.remove();
+            layerControl.addTo(map);
+        }
+        
+        // ============ متغیرها ============
+        let startMarker = null, endMarker = null, routeLine = null;
+        let startCoords = null, endCoords = null;
+        let routeData = null;
+        
+        // ============ توابع اصلی ============
+        function togglePanel() {
+            const panel = document.getElementById('topPanel');
+            const floatBtn = document.getElementById('floatToggle');
+            panel.classList.toggle('collapsed');
+            if (panel.classList.contains('collapsed')) {
+                floatBtn.classList.add('show');
+                floatBtn.innerHTML = '<i class="fas fa-chevron-down"></i>';
+            } else {
+                floatBtn.classList.remove('show');
+                floatBtn.innerHTML = '<i class="fas fa-chevron-up"></i>';
+            }
+        }
+        
+        // کلیک روی نقشه برای انتخاب نقطه
+        map.on('click', function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+            // اگر نقطه شروع وجود نداشته باشد یا هر دو وجود داشته باشند، شروع را تنظیم کن
+            if (!startCoords || (startCoords && endCoords)) {
+                setStart(lat, lng);
+            } else {
+                setEnd(lat, lng);
+            }
+            // دریافت آدرس با Reverse Geocoding
+            reverseGeocode(lat, lng, function(address) {
+                if (!startCoords || (startCoords && endCoords)) {
+                    document.getElementById('startInput').value = address;
+                } else {
+                    document.getElementById('endInput').value = address;
+                }
+            });
+        });
+        
+        function setStart(lat, lng) {
+            if (startMarker) map.removeLayer(startMarker);
+            startMarker = L.marker([lat, lng], {
+                icon: L.divIcon({ className: 'custom-marker', iconSize: [20, 20] })
+            }).addTo(map);
+            startCoords = [lat, lng];
+            map.panTo([lat, lng]);
+        }
+        
+        function setEnd(lat, lng) {
+            if (endMarker) map.removeLayer(endMarker);
+            endMarker = L.marker([lat, lng], {
+                icon: L.divIcon({ className: 'custom-marker end', iconSize: [20, 20] })
+            }).addTo(map);
+            endCoords = [lat, lng];
+            map.panTo([lat, lng]);
+        }
+        
+        function reverseGeocode(lat, lng, callback) {
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`)
+                .then(res => res.json())
+                .then(data => {
+                    const addr = data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+                    callback(addr);
+                })
+                .catch(() => callback(`${lat.toFixed(5)}, ${lng.toFixed(5)}`));
+        }
+        
+        // مسیریابی
+        function getRoute() {
+            if (!startCoords || !endCoords) {
+                alert('لطفاً مبدا و مقصد را روی نقشه مشخص کنید.');
+                return;
+            }
+            
+            document.getElementById('loading').classList.add('show');
+            
+            const start = startCoords.join(',');
+            const end = endCoords.join(',');
+            
+            fetch(`https://router.project-osrm.org/route/v1/driving/${start};${end}?overview=full&geometries=geojson&steps=true`)
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('loading').classList.remove('show');
+                    if (data.code !== 'Ok') {
+                        alert('مسیری پیدا نشد. لطفاً نقاط دیگری را انتخاب کنید.');
+                        return;
+                    }
+                    
+                    routeData = data;
+                    const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+                    
+                    if (routeLine) map.removeLayer(routeLine);
+                    routeLine = L.polyline(coords, { color: '#4fc3f7', weight: 5, opacity: 0.8 }).addTo(map);
+                    map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+                    
+                    // اطلاعات
+                    const dist = (data.routes[0].distance / 1000).toFixed(1);
+                    const time = Math.round(data.routes[0].duration / 60);
+                    const steps = data.routes[0].legs[0].steps.length;
+                    
+                    document.getElementById('distValue').textContent = dist;
+                    document.getElementById('timeValue').textContent = time;
+                    document.getElementById('stepsValue').textContent = steps;
+                    document.getElementById('infoPanel').classList.add('show');
+                })
+                .catch(err => {
+                    document.getElementById('loading').classList.remove('show');
+                    alert('خطا در ارتباط با سرور مسیریابی.');
+                    console.error(err);
+                });
+        }
+        
+        function clearRoute() {
+            if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+            if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
+            if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+            startCoords = null;
+            endCoords = null;
+            document.getElementById('startInput').value = '';
+            document.getElementById('endInput').value = '';
+            document.getElementById('infoPanel').classList.remove('show');
+            routeData = null;
+        }
+        
+        function useCurrentLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        const lat = pos.coords.latitude;
+                        const lng = pos.coords.longitude;
+                        setStart(lat, lng);
+                        reverseGeocode(lat, lng, addr => {
+                            document.getElementById('startInput').value = addr;
+                        });
+                        map.setView([lat, lng], 15);
+                    },
+                    () => alert('دسترسی به موقعیت ممکن نیست.')
+                );
+            } else {
+                alert('مرورگر شما از موقعیت‌یابی پشتیبانی نمی‌کند.');
+            }
+        }
+        
+        // اشتراک‌گذاری
+        function shareRoute() {
+            if (!routeData) return;
+            const dist = document.getElementById('distValue').textContent;
+            const time = document.getElementById('timeValue').textContent;
+            const text = `📍 مسیر من: ${dist} کیلومتر، ${time} دقیقه`;
+            if (navigator.share) {
+                navigator.share({ title: 'مسیر من', text: text });
+            } else {
+                navigator.clipboard.writeText(text + ' - ساخته شده با مسیریاب حرفه‌ای');
+                alert('اطلاعات مسیر کپی شد!');
+            }
+        }
+        
+        // راهنمای صوتی
+        function speakRoute() {
+            if (!routeData) return;
+            const dist = document.getElementById('distValue').textContent;
+            const time = document.getElementById('timeValue').textContent;
+            const steps = routeData.routes[0].legs[0].steps;
+            let instructions = `مسیر ${dist} کیلومتر و ${time} دقیقه است. `;
+            steps.forEach((step, i) => {
+                if (i < 5) { // حداکثر 5 گام اول
+                    instructions += step.maneuver.instruction + '. ';
+                }
+            });
+            if (steps.length > 5) instructions += 'و ادامه مسیر...';
+            
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(instructions);
+                utterance.lang = 'fa-IR';
+                utterance.rate = 0.9;
+                speechSynthesis.speak(utterance);
+            } else {
+                alert('مرورگر شما از گفتار پشتیبانی نمی‌کند.');
+            }
+        }
+        
+        // ذخیره مسیر
+        function saveRoute() {
+            if (!routeData) return;
+            const saved = JSON.parse(localStorage.getItem('savedRoutes') || '[]');
+            const dist = document.getElementById('distValue').textContent;
+            const time = document.getElementById('timeValue').textContent;
+            saved.push({
+                date: new Date().toLocaleString(),
+                dist: dist,
+                time: time,
+                coords: [startCoords, endCoords]
+            });
+            localStorage.setItem('savedRoutes', JSON.stringify(saved));
+            alert('مسیر ذخیره شد!');
+        }
+        
+        // ============ جستجوی آدرس با Autocomplete ============
+        document.getElementById('startInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') searchAddress(this.value, 'start');
+        });
+        document.getElementById('endInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') searchAddress(this.value, 'end');
+        });
+        
+        function searchAddress(query, type) {
+            if (query.length < 3) return;
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1&addressdetails=1`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.length === 0) return alert('آدرسی یافت نشد.');
+                    const lat = parseFloat(data[0].lat);
+                    const lng = parseFloat(data[0].lon);
+                    if (type === 'start') {
+                        setStart(lat, lng);
+                        document.getElementById('startInput').value = data[0].display_name;
+                    } else {
+                        setEnd(lat, lng);
+                        document.getElementById('endInput').value = data[0].display_name;
+                    }
+                    map.setView([lat, lng], 15);
+                })
+                .catch(() => alert('خطا در جستجوی آدرس.'));
+        }
+        
+        // ============ تنظیم اولیه ============
+        // نمایش دکمه شناور اگر پنل بسته باشد
+        setTimeout(() => {
+            if (window.innerWidth < 600) {
+                // برای موبایل، پنل را جمع کن
+                document.getElementById('topPanel').classList.add('collapsed');
+                document.getElementById('floatToggle').classList.add('show');
+            }
+        }, 1000);
+        
+        // ذخیره مسیرهای اخیر در کنسول (برای نمایش)
+        console.log('🚀 مسیریاب حرفه‌ای آماده است!');
+        console.log('💡 برای شروع، روی نقشه کلیک کنید یا آدرس وارد کنید.');
+    </script>
+</body>
+</html>
